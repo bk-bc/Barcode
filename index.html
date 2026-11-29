@@ -112,6 +112,88 @@
         .bg-month-future { background-color: #ffffcc; }
         .expiry-card.card-down { background-color: #ffe6ee; }
         .barcode-error { color: #a82020; font-size: 0.85em; overflow-wrap: anywhere; }
+.big-event-order-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 112px;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    margin-bottom: 5px;
+}
+.big-event-order-title {
+    font-size: 0.92em;
+    font-weight: bold;
+    line-height: 1.2;
+    word-break: break-all;
+}
+.big-event-order-meta {
+    color: #666;
+    font-size: 0.75em;
+    line-height: 1.2;
+    margin-top: 2px;
+}
+.big-event-order-controls {
+    display: grid;
+    grid-template-columns: 58px 46px;
+    align-items: center;
+    gap: 6px;
+}
+.big-event-order-input {
+    padding: 4px 5px;
+    margin-bottom: 0;
+    min-height: 30px;
+    font-size: 15px;
+    text-align: center;
+}
+.big-event-order-calc {
+    color: #555;
+    font-size: 0.8em;
+    font-weight: bold;
+    white-space: nowrap;
+}
+.big-event-addon-card {
+    grid-template-columns: minmax(0, 1fr) 34px;
+}
+.big-event-addon-checkbox {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+}
+.big-event-settlement-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid #eee;
+    padding: 5px 0;
+    font-size: 0.88em;
+}
+.big-event-settlement-line span:first-child {
+    min-width: 0;
+    word-break: break-all;
+}
+.big-event-settlement-line span:last-child {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-weight: bold;
+}
+
+        .header-row { gap: 5px; }
+        .page-nav { gap: 4px; }
+        .page-nav button { padding: 8px 7px; }
+        #headerStats { min-width: 0; font-size: 12px; }
+        #bigEvent button { padding: 9px 12px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+        #bigEvent button.active, #bigEvent .btn-primary { background: #007bff; color: white; border-color: #007bff; }
+        #bigEvent button:disabled { opacity: .6; cursor: wait; }
+        .big-event-modes { display: flex; gap: 8px; margin-bottom: 12px; }
+        .big-event-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .big-event-fields label { min-width: 0; font-size: 14px; }
+        .big-event-fields input { margin-top: 6px; }
+        .big-event-note, .qa-add-status { font-size: 14px; line-height: 1.6; margin: 10px 0; white-space: pre-line; }
+        .big-event-settlement-line { flex-wrap: wrap; }
+        .big-event-settlement-line span:last-child { white-space: normal; flex-shrink: 1; }
+        .big-event-order-controls { grid-template-columns: 58px minmax(0, 1fr); }
+        .big-event-order-calc { white-space: normal; overflow-wrap: anywhere; }
+        #bigEvent .card-sub { font-size: 14px; color: #555; margin-bottom: 6px; }
     </style>
 </head>
 <body>
@@ -121,6 +203,7 @@
         <div class="header-stats" id="headerStats">資料統計：總筆數 0</div>
         <nav class="page-nav" aria-label="頁面切換">
             <button type="button" id="searchTab" class="active" aria-pressed="true" aria-controls="search" onclick="switchPage('search')">商品搜尋</button>
+            <button type="button" id="bigEventTab" aria-pressed="false" aria-controls="bigEvent" onclick="switchPage('bigEvent')">大檔活動</button>
             <button type="button" id="expiryTab" aria-pressed="false" aria-controls="expiry" onclick="switchPage('expiry')">即期參考</button>
         </nav>
     </div>
@@ -137,6 +220,32 @@
         <div class="header-stats" id="searchCount"></div>
         <div id="searchResult"></div>
     </div>
+
+    <section id="bigEvent" hidden aria-label="大檔活動">
+        <nav class="big-event-modes" aria-label="大檔功能">
+            <button type="button" id="bigEventModeOrder" class="active" aria-pressed="true" onclick="switchBigEventMode('order')">訂單</button>
+            <button type="button" id="bigEventModeSettlement" aria-pressed="false" onclick="switchBigEventMode('settlement')">精算</button>
+        </nav>
+        <div id="bigEventDataStatus" class="big-event-note" role="status"></div>
+        <div id="bigEventOrderPanel">
+            <div class="header-stats" id="bigEventOrderStats"></div>
+            <div id="bigEventOrderResult"></div>
+            <button type="button" class="btn-primary" id="bigEventSaveButton" onclick="saveBigEventOrders()" style="width:100%;">更新訂單</button>
+            <div class="big-event-note">輸入訂購組數，右側顯示換算件數。更新後僅保存在此瀏覽器，不會修改共用資料。</div>
+            <div id="bigEventOrderStatus" class="qa-add-status" role="status"></div>
+        </div>
+        <div id="bigEventSettlementPanel" hidden>
+            <div class="big-event-fields">
+                <label>滿額門檻（元）<input type="number" id="bigEventThresholdInput" min="1" step="1" value="1000"></label>
+                <label>折扣金額（元）<input type="number" id="bigEventDiscountAmountInput" min="0" step="1" value="0"></label>
+            </div>
+            <button type="button" class="btn-primary" id="bigEventCalculateButton" onclick="calculateBigEventSettlement()" style="width:100%;">開始精算</button>
+            <button type="button" id="bigEventStopButton" hidden onclick="stopBigEventCalculation()" style="width:100%;">停止精算</button>
+            <div class="big-event-note">沿用原始 APP 拆單規則：滿額至滿額＋10 元為優先範圍，每 8 筆額外拆 1 筆；勾選的加購品可補足金額。結果為拆單參考，未保證全體訂單的最低付款金額。</div>
+            <div id="bigEventSettlementSummary" class="qa-add-status" role="status"></div>
+            <div id="bigEventSettlementResult"></div>
+        </div>
+    </section>
 
     <section id="expiry" hidden aria-label="即期參考">
         <p style="margin: 0 0 12px; line-height: 1.6;">本資料僅為個人門市資料,若欲<br>建立貴門市全品項資料,歡迎聯絡</p>
@@ -155,6 +264,9 @@
     let db = []; 
     let totalRows = 0;
     let loadState = 'loading';
+    let csvFields = [];
+    let bigEventStorageWarning = '';
+    let bigEventDirty = false;
 
     // --- 初始化 ---
     window.onload = async () => {
@@ -244,6 +356,9 @@
             db.push(newItem);
             return;
         }
+        for (const key of ['Price', 'Event_S', 'Event_P', 'Event_M', 'Event_N']) {
+            if (!existing[key]) existing[key] = newItem[key];
+        }
         existing.Down = existing.Down || newItem.Down;
         existing.Expiry = [...new Set(`${existing.Expiry}/${newItem.Expiry}`.split('/').filter(Boolean))].join('/');
         existing.Event = cleanEventStr(`${existing.Event}/${newItem.Event}`, existing.Name, existing.ID);
@@ -257,10 +372,12 @@
             const response = await fetch(CSV_URL, { cache: 'no-store' });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             processCSVText(await response.text());
+            restoreBigEventOrders();
             loadState = 'ready';
             populateEventFilter();
             renderSearch();
             renderExpiry();
+            renderBigEventOrder();
         } catch (error) {
             loadState = 'error';
             renderExpiry();
@@ -271,6 +388,7 @@
 
     function processCSVText(csvText) {
         db = [];
+        csvFields = [];
         const lines = parseCSV(csvText.replace(/^\uFEFF/, ''));
         if (lines.length === 0) {
             totalRows = 0;
@@ -278,6 +396,7 @@
             return;
         }
         const headers = lines[0].map(s => s.trim());
+        csvFields = headers.map(s => s.toLowerCase());
         const getColumn = (parts, name) => {
             const idx = headers.findIndex(header => header.toLowerCase() === name.toLowerCase());
             return idx >= 0 ? (parts[idx] || '') : '';
@@ -293,7 +412,8 @@
             Type = Type.toUpperCase();
             const Down = getColumn(parts, 'down').toLowerCase() === 'true';
             const Expiry = getColumn(parts, 'Expiry');
-            upsertItem({Type, ID, Name, Event, Down, Expiry});
+            const extra = Object.fromEntries(['Price', 'Event_S', 'Event_P', 'Event_M', 'Event_N'].map(key => [key, getColumn(parts, key)]));
+            upsertItem({Type, ID, Name, Event, Down, Expiry, ...extra});
         }
         totalRows = db.length;
         updateStatsUI();
@@ -403,13 +523,14 @@
     }
 
     function switchPage(page) {
-        for (const name of ['search', 'expiry']) {
+        for (const name of ['search', 'bigEvent', 'expiry']) {
             const active = name === page;
             document.getElementById(name).hidden = !active;
             document.getElementById(name + 'Tab').classList.toggle('active', active);
             document.getElementById(name + 'Tab').setAttribute('aria-pressed', String(active));
         }
         if (page === 'expiry') renderExpiry();
+        if (page === 'bigEvent') updateBigEventDataStatus();
     }
 
     function dateKey(date = new Date()) {
@@ -469,6 +590,426 @@
     }
     setInterval(refreshDate, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDate(); });
+
+function getBigEventItems() {
+    return db
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => normalizeTextField(item.Event_S))
+        .sort((a, b) => normalizeTextField(a.item.Event_S).localeCompare(normalizeTextField(b.item.Event_S)));
+}
+
+function isBigEventAddon(item) {
+    return /^[A-Z]$/.test(normalizeTextField(item.Event_S));
+}
+
+function getBigEventRequiredItems() {
+    return getBigEventItems().filter(({ item }) => !isBigEventAddon(item));
+}
+
+function getBigEventAddonItems() {
+    return getBigEventItems().filter(({ item }) => isBigEventAddon(item));
+}
+
+function renderBigEventOrder() {
+    updateBigEventDataStatus();
+    const requiredItems = getBigEventRequiredItems();
+    const addonItems = getBigEventAddonItems();
+    document.getElementById('bigEventOrderStats').innerText = `訂單項目：${requiredItems.length} 筆 | 加購品：${addonItems.length} 筆`;
+    const result = document.getElementById('bigEventOrderResult');
+    const requiredHtml = requiredItems.map(({ item, idx }) => {
+        const multiplier = parseFloat(normalizeTextField(item.Event_M)) || 0;
+        const savedOrder = normalizeTextField(item.Event_N);
+        const initialCalc = savedOrder ? (parseFloat(savedOrder) || 0) * multiplier : 0;
+        return `
+            <div class="card big-event-order-card">
+                <div class="big-event-order-info">
+                    <div class="big-event-order-title">${escapeHtml(item.Name)}</div>
+                    <div class="big-event-order-meta">折扣 ${escapeHtml(normalizeTextField(item.Event_P)) || '未建'} | 倍數 ${escapeHtml(normalizeTextField(item.Event_M)) || '未建'} | 已訂 ${escapeHtml(savedOrder) || '未建'}</div>
+                </div>
+                <div class="big-event-order-controls">
+                    <input type="number" min="0" step="1" class="big-event-order-input" data-idx="${idx}" value="${escapeHtml(savedOrder)}" oninput="updateBigEventOrderCalc(${idx})" aria-label="${escapeHtml(item.Name)} 訂購組數" placeholder="組數">
+                    <div class="big-event-order-calc">= <span id="bigEventOrderCalc_${idx}">${initialCalc}</span></div>
+                </div>
+            </div>
+        `;
+    }).join('');
+    const addonHtml = addonItems.map(({ item, idx }) => {
+        const checked = normalizeTextField(item.Event_N) === 'Y' ? 'checked' : '';
+        return `
+            <label class="card big-event-order-card big-event-addon-card">
+                <div class="big-event-order-info">
+                    <div class="big-event-order-title">${escapeHtml(item.Name)}</div>
+                    <div class="big-event-order-meta">加購 | 單組 ${escapeHtml(normalizeTextField(item.Event_M)) || '未建'} 件 | $${escapeHtml(normalizeTextField(item.Event_P) || normalizePrice(item.Price))}</div>
+                </div>
+                <input type="checkbox" class="big-event-addon-checkbox" data-idx="${idx}" onchange="markBigEventDirty()" ${checked}>
+            </label>
+        `;
+    }).join('');
+    result.innerHTML = `
+        ${requiredHtml || '<div class="card">目前沒有一般大檔訂單項目。</div>'}
+        ${addonHtml ? '<div class="header-stats">可用加購品</div>' + addonHtml : ''}
+    `;
+}
+
+function updateBigEventOrderCalc(dbIdx) {
+    markBigEventDirty();
+    const input = document.querySelector(`.big-event-order-input[data-idx="${dbIdx}"]`);
+    const calc = document.getElementById(`bigEventOrderCalc_${dbIdx}`);
+    const item = db[dbIdx];
+    if (!input || !calc || !item) return;
+    const orderValue = parseFloat(input.value) || 0;
+    const multiplier = parseFloat(normalizeTextField(item.Event_M)) || 0;
+    calc.innerText = orderValue * multiplier;
+}
+
+function getBigEventSettlementRows() {
+    return getBigEventRequiredItems().map(({ item, idx }) => ({
+        idx,
+        item,
+        seq: normalizeTextField(item.Event_S),
+        name: item.Name,
+        packPrice: Math.round(parseFloat(normalizeTextField(item.Event_P)) || parseFloat(normalizePrice(item.Price)) || 0),
+        packQty: parseFloat(normalizeTextField(item.Event_M)) || 1,
+        demandPacks: parseInt(normalizeTextField(item.Event_N), 10) || 0,
+    })).filter(row => row.demandPacks > 0);
+}
+
+function getBigEventSettlementAddons() {
+    return getBigEventAddonItems().map(({ item, idx }) => ({
+        idx,
+        item,
+        seq: normalizeTextField(item.Event_S),
+        name: item.Name,
+        packPrice: Math.round(parseFloat(normalizeTextField(item.Event_P)) || parseFloat(normalizePrice(item.Price)) || 0),
+        packQty: parseFloat(normalizeTextField(item.Event_M)) || 1,
+        enabled: normalizeTextField(item.Event_N) === 'Y',
+    })).filter(row => row.enabled && row.packPrice > 0);
+}
+
+function computeBigEventSettlement(rows, addons, threshold, discountAmount) {
+    const tolerance = 10;
+    const requiredAmount = rows.reduce((sum, row) => sum + (row.packPrice * row.demandPacks), 0);
+    const baseOrders = Math.max(1, Math.ceil(requiredAmount / threshold));
+    const targetOrders = baseOrders + Math.floor(baseOrders / 8);
+    if (targetOrders > 300) throw new Error('拆單超過 300 筆，請減少訂購組數或提高滿額門檻。');
+    const workingRows = rows.map(row => ({ ...row, remainingPacks: row.demandPacks }));
+    const orders = Array.from({ length: targetOrders }, (_, index) => ({
+        title: `滿額訂單 ${index + 1}`,
+        lines: [],
+        total: 0,
+        gift: true,
+    }));
+    const remainder = { title: '未滿額剩餘訂單', lines: [], total: 0, gift: false };
+
+    orders.forEach(order => {
+        const combo = selectBigEventOrderCombo(workingRows, threshold, tolerance, addons);
+        combo.requiredCounts.forEach((packs, rowIdx) => {
+            if (packs <= 0) return;
+            addBigEventSettlementLine(order, workingRows[rowIdx], packs, false);
+            workingRows[rowIdx].remainingPacks -= packs;
+        });
+        combo.addonLines.forEach(line => order.lines.push(line));
+        order.total = order.lines.reduce((sum, line) => sum + line.amount, 0);
+    });
+
+    workingRows.forEach(row => addBigEventSettlementLine(remainder, row, row.remainingPacks, false));
+
+    const fullOrders = orders.filter(order => order.total >= threshold).length;
+    const extraAmount = orders.reduce((sum, order) => sum + order.lines.filter(line => line.addon).reduce((lineSum, line) => lineSum + line.amount, 0), 0);
+
+    const summary = `有折扣 ${fullOrders}/${targetOrders} 筆 | 必買 $${requiredAmount} | 加購 $${extraAmount} | 可接受 ${threshold}-${threshold + tolerance}`;
+    const html = [...orders, remainder].filter(order => order.lines.length > 0).map(order => renderBigEventSettlementOrder(order, threshold, discountAmount)).join('');
+    return { summary, html };
+}
+function addBigEventSettlementLine(order, row, packs, addon) {
+    if (packs <= 0) return;
+    const amount = row.packPrice * packs;
+    order.lines.push({
+        seq: row.seq,
+        name: row.name,
+        packs,
+        qty: row.packQty * packs,
+        amount,
+        addon,
+    });
+    order.total += amount;
+}
+
+function selectBigEventOrderCombo(rows, threshold, tolerance, addons) {
+    const availableRows = rows.filter(row => row.remainingPacks > 0 && row.packPrice > 0);
+    if (availableRows.length === 0) {
+        return { requiredCounts: rows.map(() => 0), addonLines: fillBigEventOrderWithAddons(threshold, addons) };
+    }
+
+    const maxRequiredPrice = Math.max(...availableRows.map(row => row.packPrice));
+    const cap = threshold + maxRequiredPrice - 1;
+    if (cap > 100000 || cap * rows.length > 2000000) throw new Error('精算範圍過大，請減少品項或降低金額後重試。');
+    const rowIndexes = availableRows.map(row => rows.indexOf(row));
+    const dp = Array.from({ length: cap + 1 }, () => null);
+    dp[0] = rows.map(() => 0);
+
+    availableRows.forEach((row, localIdx) => {
+        const rowIdx = rowIndexes[localIdx];
+        for (let amount = cap; amount >= 0; amount--) {
+            if (!dp[amount]) continue;
+            for (let packs = 1; packs <= row.remainingPacks; packs++) {
+                const next = amount + (row.packPrice * packs);
+                if (next > cap) break;
+                if (dp[next]) continue;
+                const counts = [...dp[amount]];
+                counts[rowIdx] += packs;
+                dp[next] = counts;
+            }
+        }
+    });
+
+    let best = null;
+    for (let amount = 1; amount <= cap; amount++) {
+        if (!dp[amount]) continue;
+        const addonLines = amount >= threshold ? [] : fillBigEventOrderWithAddons(threshold - amount, addons);
+        if (amount < threshold && addonLines.length === 0) continue;
+        const addonAmount = addonLines.reduce((sum, line) => sum + line.amount, 0);
+        const addonQty = addonLines.reduce((sum, line) => sum + line.qty, 0);
+        const total = amount + addonAmount;
+        const score = {
+            addonAmount,
+            over: Math.max(0, total - threshold),
+            toleranceMiss: getBigEventToleranceMiss(total, threshold, tolerance),
+            addonQty,
+            lineCount: dp[amount].filter(Boolean).length + addonLines.length,
+            requiredAmount: amount,
+        };
+        if (!best || compareBigEventComboScore(score, best.score) < 0) {
+            best = { requiredCounts: dp[amount], addonLines, score };
+        }
+    }
+
+    if (best) return best;
+    return { requiredCounts: rows.map(() => 0), addonLines: fillBigEventOrderWithAddons(threshold, addons) };
+}
+
+function compareBigEventComboScore(a, b) {
+    if (a.toleranceMiss !== b.toleranceMiss) return a.toleranceMiss - b.toleranceMiss;
+    if (a.toleranceMiss === 0 && a.addonAmount !== b.addonAmount) return a.addonAmount - b.addonAmount;
+    if (a.over !== b.over) return a.over - b.over;
+    if (a.toleranceMiss !== 0 && a.addonAmount !== b.addonAmount) return a.addonAmount - b.addonAmount;
+    if (a.requiredAmount !== b.requiredAmount) return b.requiredAmount - a.requiredAmount;
+    if (a.addonAmount !== b.addonAmount) return a.addonAmount - b.addonAmount;
+    if (a.addonQty !== b.addonQty) return a.addonQty - b.addonQty;
+    if (a.lineCount !== b.lineCount) return a.lineCount - b.lineCount;
+    return 0;
+}
+
+function getBigEventToleranceMiss(total, threshold, tolerance) {
+    if (total >= threshold && total <= threshold + tolerance) return 0;
+    if (total > threshold + tolerance) return total - (threshold + tolerance);
+    return threshold - total;
+}
+
+const bigEventAddonCache = new Map();
+function fillBigEventOrderWithAddons(deficit, addons) {
+    if (!bigEventAddonCache.has(deficit)) bigEventAddonCache.set(deficit, computeBigEventAddons(deficit, addons));
+    return bigEventAddonCache.get(deficit);
+}
+function computeBigEventAddons(deficit, addons) {
+    if (deficit <= 0 || addons.length === 0) return [];
+    const maxPrice = Math.max(...addons.map(addon => addon.packPrice));
+    const limit = Math.ceil((deficit + maxPrice) * 2);
+    if (limit > 20000) throw new Error('加購計算範圍過大，請降低滿額門檻或加購價格。');
+    const dp = Array.from({ length: limit + 1 }, () => null);
+    dp[0] = { previous: -1, addon: null };
+    for (let amount = 0; amount <= limit; amount++) {
+        if (!dp[amount]) continue;
+        addons.forEach(addon => {
+            const next = amount + addon.packPrice;
+            if (next <= limit && !dp[next]) {
+                dp[next] = { previous: amount, addon };
+            }
+        });
+    }
+    for (let amount = Math.ceil(deficit); amount <= limit; amount++) {
+        if (!dp[amount]) continue;
+        const path = [];
+        for (let cursor = amount; cursor > 0; cursor = dp[cursor].previous) path.push(dp[cursor].addon);
+        return mergeBigEventAddonLines(path.reverse());
+    }
+    return [];
+}
+
+function mergeBigEventAddonLines(addonList) {
+    const map = new Map();
+    addonList.forEach(addon => {
+        if (!map.has(addon.seq)) map.set(addon.seq, { ...addon, packs: 0, qty: 0, amount: 0, addon: true });
+        const line = map.get(addon.seq);
+        line.packs++;
+        line.qty += addon.packQty;
+        line.amount += addon.packPrice;
+    });
+    return [...map.values()];
+}
+
+function renderBigEventSettlementOrder(order, threshold, discountAmount) {
+    const hasDiscount = order.gift && order.total >= threshold;
+    const checkoutTotal = hasDiscount ? Math.max(0, order.total - discountAmount) : order.total;
+    const discountRatio = order.total > 0 ? checkoutTotal / order.total : 1;
+    const ratioText = `${formatBigEventMoney(discountRatio * 100)}%`;
+    return `
+        <div class="card">
+            <div class="card-title">${order.title} ${hasDiscount ? '｜有折扣' : ''}</div>
+            <div class="card-sub">總額 $${formatBigEventMoney(order.total)} ｜結帳 $${formatBigEventMoney(checkoutTotal)} ｜折扣比 ${ratioText}</div>
+            ${order.lines.map(line => `
+                <div class="big-event-settlement-line">
+                    <span>${escapeHtml(line.name)}${line.addon ? '（加購）' : ''}</span>
+                    <span>${formatBigEventMoney(line.qty)} 件 / $${formatBigEventMoney(line.amount)} ｜單品 $${formatBigEventMoney(getBigEventFinalUnitPrice(line, discountRatio))}</span>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function getBigEventFinalUnitPrice(line, discountRatio) {
+    if (!line.qty) return 0;
+    return (line.amount * discountRatio) / line.qty;
+}
+
+function formatBigEventMoney(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return '0';
+    const rounded = Math.round(number * 100) / 100;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+const BIG_EVENT_STORAGE_KEY = 'barcode.bigEvent.orders.v1';
+let bigEventWorker = null;
+let bigEventWorkerTimer = null;
+let bigEventWorkerURL = null;
+function normalizeTextField(value) { return String(value ?? '').trim(); }
+function normalizePrice(value) { return normalizeTextField(value) || '0'; }
+function bigEventItemKey(item) { return JSON.stringify([item.Type, item.ID, item.Name]); }
+function bigEventItemSignature(item) { return JSON.stringify([item.Event_S, item.Event_P, item.Event_M, item.Price]); }
+function restoreBigEventOrders() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(BIG_EVENT_STORAGE_KEY) || '{}');
+        for (const item of db) {
+            const order = saved[bigEventItemKey(item)];
+            if (order && order.signature === bigEventItemSignature(item) && typeof order.value === 'string' &&
+                (isBigEventAddon(item) ? /^(Y)?$/.test(order.value) : /^(\d+)?$/.test(order.value))) item.Event_N = order.value;
+        }
+    } catch { bigEventStorageWarning = '無法讀取此瀏覽器的已存訂單；目前使用 CSV 訂單資料。'; }
+}
+function updateBigEventDataStatus() {
+    const status = document.getElementById('bigEventDataStatus');
+    const missing = ['Event_S', 'Event_P', 'Event_M'].filter(key => !csvFields.includes(key.toLowerCase()));
+    const unavailable = loadState !== 'ready' || missing.length > 0;
+    document.getElementById('bigEventSaveButton').disabled = unavailable;
+    document.getElementById('bigEventCalculateButton').disabled = unavailable || !!bigEventWorker;
+    status.textContent = loadState === 'loading' ? '資料載入中…' : loadState === 'error' ? 'CSV 載入失敗，請重新整理後再試。' :
+        missing.length ? `資料尚未包含大檔活動欄位：${missing.join('、')}。請將包含 Price、Event_S、Event_P、Event_M、Event_N 的 CSV 更新至 new.csv 後重新整理。` :
+        !getBigEventItems().length ? '目前沒有大檔活動商品，請先在 APP 建檔並更新匯出資料。' : bigEventStorageWarning;
+}
+function switchBigEventMode(mode) {
+    const order = mode === 'order';
+    document.getElementById('bigEventOrderPanel').hidden = !order;
+    document.getElementById('bigEventSettlementPanel').hidden = order;
+    for (const [name, active] of [['Order', order], ['Settlement', !order]]) {
+        const button = document.getElementById('bigEventMode' + name);
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    }
+    updateBigEventDataStatus();
+    if (!order && bigEventDirty) document.getElementById('bigEventSettlementSummary').textContent = '訂單尚未更新，請先回到「訂單」按「更新訂單」。';
+}
+function markBigEventDirty() {
+    bigEventDirty = true;
+    if (bigEventWorker) stopBigEventCalculation();
+    document.getElementById('bigEventOrderStatus').textContent = '訂單已修改，請按「更新訂單」後再精算。';
+    document.getElementById('bigEventSettlementResult').replaceChildren();
+}
+function saveBigEventOrders() {
+    const updates = [];
+    const inputs = document.querySelectorAll('.big-event-order-input');
+    for (const input of inputs) {
+        if (input.validity.badInput || (input.value !== '' && (!Number.isSafeInteger(Number(input.value)) || Number(input.value) < 0 || Number(input.value) > 10000))) {
+            document.getElementById('bigEventOrderStatus').textContent = '訂購組數須為 0～10000 的整數。'; input.focus(); return;
+        }
+        updates.push([db[Number(input.dataset.idx)], input.value === '' ? '' : String(Number(input.value))]);
+    }
+    for (const input of document.querySelectorAll('.big-event-addon-checkbox')) updates.push([db[Number(input.dataset.idx)], input.checked ? 'Y' : '']);
+    if (!updates.length) { document.getElementById('bigEventOrderStatus').textContent = '目前沒有可更新的大檔商品。'; return; }
+    const saved = Object.create(null);
+    for (const [item, value] of updates) saved[bigEventItemKey(item)] = { signature: bigEventItemSignature(item), value };
+    let persisted = true;
+    try { localStorage.setItem(BIG_EVENT_STORAGE_KEY, JSON.stringify(saved)); }
+    catch { persisted = false; }
+    for (const [item, value] of updates) item.Event_N = value;
+    bigEventDirty = false;
+    renderBigEventOrder();
+    document.getElementById('bigEventOrderStatus').textContent = persisted ? `已更新訂單：${updates.length} 筆（保存在此瀏覽器）` : '已更新本次訂單，但瀏覽器無法儲存，重新整理後會遺失。';
+    document.getElementById('bigEventSettlementSummary').textContent = '';
+    document.getElementById('bigEventSettlementResult').replaceChildren();
+}
+function finishBigEventWorker() {
+    if (bigEventWorker) bigEventWorker.terminate();
+    if (bigEventWorkerURL) URL.revokeObjectURL(bigEventWorkerURL);
+    clearTimeout(bigEventWorkerTimer);
+    bigEventWorker = null; bigEventWorkerURL = null;
+    document.getElementById('bigEventStopButton').hidden = true;
+    document.getElementById('bigEventThresholdInput').disabled = false;
+    document.getElementById('bigEventDiscountAmountInput').disabled = false;
+    updateBigEventDataStatus();
+}
+function stopBigEventCalculation() {
+    finishBigEventWorker();
+    document.getElementById('bigEventSettlementSummary').textContent = '已停止精算，可調整條件後重新計算。';
+}
+function calculateBigEventSettlement() {
+    const summary = document.getElementById('bigEventSettlementSummary');
+    const result = document.getElementById('bigEventSettlementResult');
+    result.replaceChildren();
+    if (bigEventWorker) return;
+    if (bigEventDirty) { summary.textContent = '訂單尚未更新，請先回到「訂單」按「更新訂單」。'; return; }
+    const threshold = Number(document.getElementById('bigEventThresholdInput').value);
+    const discountAmount = Number(document.getElementById('bigEventDiscountAmountInput').value);
+    if (!Number.isSafeInteger(threshold) || threshold <= 0 || threshold > 100000) { summary.textContent = '滿額門檻須為 1～100000 的整數。'; return; }
+    if (!Number.isSafeInteger(discountAmount) || discountAmount < 0 || discountAmount >= threshold) { summary.textContent = '折扣金額須為非負整數，且小於滿額門檻。'; return; }
+    for (const { item } of getBigEventItems()) {
+        const selected = isBigEventAddon(item) ? item.Event_N === 'Y' : normalizeTextField(item.Event_N) !== '' && item.Event_N !== '0';
+        if (!selected) continue;
+        const price = normalizeTextField(item.Event_P) || normalizePrice(item.Price);
+        const packs = Number(item.Event_N);
+        if (!/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) < 1 || Number(price) > 100000 ||
+            !Number.isSafeInteger(Number(item.Event_M)) || Number(item.Event_M) < 1 ||
+            (!isBigEventAddon(item) && (!Number.isSafeInteger(packs) || packs < 0 || packs > 10000))) {
+            summary.textContent = `「${item.Name}」的組價、每組件數或訂購組數無效，請在 APP 修正資料後重新匯出。`; return;
+        }
+    }
+    const rows = getBigEventSettlementRows();
+    const addons = getBigEventSettlementAddons();
+    if (!rows.length) { summary.textContent = '沒有可精算的訂單需求。請先在「訂單」輸入組數並更新訂單。'; return; }
+    if (rows.length > 200) { summary.textContent = '一次最多精算 200 種必買品，請減少品項後重試。'; return; }
+    summary.textContent = '精算中…';
+    const functions = [computeBigEventSettlement, addBigEventSettlementLine, selectBigEventOrderCombo, compareBigEventComboScore,
+        getBigEventToleranceMiss, fillBigEventOrderWithAddons, computeBigEventAddons, mergeBigEventAddonLines,
+        renderBigEventSettlementOrder, getBigEventFinalUnitPrice, formatBigEventMoney, escapeHtml];
+    const source = `const bigEventAddonCache = new Map();\n${functions.map(fn => fn.toString()).join('\n')}\nonmessage = ({data}) => { try { postMessage({ok:true, ...computeBigEventSettlement(data.rows,data.addons,data.threshold,data.discountAmount)}); } catch(error) { postMessage({ok:false,error:error.message}); } };`;
+    try {
+        bigEventWorkerURL = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+        bigEventWorker = new Worker(bigEventWorkerURL);
+        bigEventWorker.onmessage = ({data}) => {
+            finishBigEventWorker();
+            summary.textContent = data.ok ? data.summary : `無法完成精算：${data.error}`;
+            if (data.ok) result.innerHTML = data.html;
+        };
+        bigEventWorker.onerror = event => { event.preventDefault(); finishBigEventWorker(); summary.textContent = '精算失敗，請減少品項或調整條件後再試。'; };
+        bigEventWorkerTimer = setTimeout(() => { finishBigEventWorker(); summary.textContent = '精算超過 15 秒已停止，請減少品項或調整條件後再試。'; }, 15000);
+        document.getElementById('bigEventStopButton').hidden = false;
+        document.getElementById('bigEventThresholdInput').disabled = true;
+        document.getElementById('bigEventDiscountAmountInput').disabled = true;
+        updateBigEventDataStatus();
+        bigEventWorker.postMessage({rows, addons, threshold, discountAmount});
+    } catch { finishBigEventWorker(); summary.textContent = '瀏覽器無法啟動背景精算，請使用支援 Web Worker 的瀏覽器開啟網站。'; }
+}
+
 </script>
 </body>
 </html>
