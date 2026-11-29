@@ -191,6 +191,10 @@
         .big-event-order-controls { grid-template-columns: 58px minmax(0, 1fr); }
         .big-event-order-calc { white-space: normal; overflow-wrap: anywhere; }
         #bigEvent .card-sub { font-size: 14px; color: #555; margin-bottom: 6px; }
+        .page-nav { min-width: 0; flex: 1; overflow-x: auto; }
+        .page-nav button { flex-shrink: 0; white-space: nowrap; }
+        #headerStats { flex: 0 0 70px; }
+        #workflowRetry { margin-bottom: 12px; padding: 8px 12px; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -200,6 +204,7 @@
         <div class="header-stats" id="headerStats">資料統計：總筆數 0</div>
         <nav class="page-nav" aria-label="頁面切換">
             <button type="button" id="searchTab" class="active" aria-pressed="true" aria-controls="search" onclick="switchPage('search')">商品搜尋</button>
+            <button type="button" id="workflowTab" aria-pressed="false" aria-controls="workflow" onclick="switchPage('workflow')">飲品手順</button>
             <button type="button" id="bigEventTab" aria-pressed="false" aria-controls="bigEvent" onclick="switchPage('bigEvent')">大檔活動</button>
             <button type="button" id="expiryTab" aria-pressed="false" aria-controls="expiry" onclick="switchPage('expiry')">即期參考</button>
         </nav>
@@ -217,6 +222,14 @@
         <div class="header-stats" id="searchCount"></div>
         <div id="searchResult"></div>
     </div>
+
+    <section id="workflow" hidden aria-label="飲品手順">
+        <select id="workflowClass" aria-label="Class" onchange="renderWorkflowResults()"><option value="">全部 Class</option></select>
+        <input id="workflowSearch" type="search" placeholder="搜尋 Item" aria-label="搜尋 Item" oninput="renderWorkflowResults()">
+        <div id="workflowStatus" class="header-stats" role="status"></div>
+        <button type="button" id="workflowRetry" hidden onclick="loadWorkflowCSV()">重新載入</button>
+        <div id="workflowResults"></div>
+    </section>
 
     <section id="bigEvent" hidden aria-label="大檔活動">
         <nav class="big-event-modes" aria-label="大檔功能">
@@ -520,12 +533,14 @@
     }
 
     function switchPage(page) {
-        for (const name of ['search', 'bigEvent', 'expiry']) {
+        for (const name of ['search', 'workflow', 'bigEvent', 'expiry']) {
             const active = name === page;
             document.getElementById(name).hidden = !active;
             document.getElementById(name + 'Tab').classList.toggle('active', active);
             document.getElementById(name + 'Tab').setAttribute('aria-pressed', String(active));
         }
+        if (page === 'workflow') loadWorkflowCSV();
+        document.getElementById(page + 'Tab').scrollIntoView({ block: 'nearest', inline: 'nearest' });
         if (page === 'expiry') renderExpiry();
         if (page === 'bigEvent') updateBigEventDataStatus();
     }
@@ -1004,6 +1019,57 @@ function calculateBigEventSettlement() {
         updateBigEventDataStatus();
         bigEventWorker.postMessage({rows, addons, threshold, discountAmount});
     } catch { finishBigEventWorker(); summary.textContent = '瀏覽器無法啟動背景精算，請使用支援 Web Worker 的瀏覽器開啟網站。'; }
+}
+
+
+const WORKFLOW_FIELDS = ['Class', 'Item', 'step1', 'step2', 'step3', 'step4', 'step5', 'step6', 'step7', 'step8', 'step9', 'suggest'];
+const SOP_URL = new URL('SOP.csv', location.protocol === 'file:' ? CSV_URL : location.href).href;
+let workflowRows = [];
+let workflowLoaded = false;
+let workflowLoading = false;
+async function loadWorkflowCSV() {
+    if (workflowLoaded || workflowLoading) return;
+    workflowLoading = true;
+    const status = document.getElementById('workflowStatus');
+    const retry = document.getElementById('workflowRetry');
+    status.textContent = '飲品手順載入中…';
+    retry.hidden = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(SOP_URL, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rows = parseCSV((await response.text()).replace(/^\uFEFF/, '')).filter(row => row.some(value => value.trim()));
+        const headers = (rows.shift() || []).map(value => value.trim());
+        if (JSON.stringify(headers) !== JSON.stringify(WORKFLOW_FIELDS)) throw new Error('SOP.csv 須包含 Class、Item、step1～step9、suggest 共 12 欄');
+        if (rows.some(row => row.length !== 12 || !row[0].trim() || !row[1].trim())) throw new Error('欄位數量錯誤或缺少 Class、Item');
+        workflowRows = rows.map(row => Object.fromEntries(WORKFLOW_FIELDS.map((field, index) => [field, row[index].trim()])));
+        const select = document.getElementById('workflowClass');
+        select.innerHTML = '<option value="">全部 Class</option>' + [...new Set(workflowRows.map(row => row.Class))].map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+        workflowLoaded = true;
+        status.textContent = `共 ${workflowRows.length} 筆飲品手順`;
+        renderWorkflowResults();
+    } catch (error) {
+        status.textContent = `飲品手順載入失敗：${error.name === 'AbortError' ? '連線逾時' : error.message}`;
+        retry.hidden = false;
+    } finally {
+        clearTimeout(timeout);
+        workflowLoading = false;
+    }
+}
+function filterWorkflowRows(rows, category, keyword) {
+    const query = keyword.trim().toLocaleLowerCase();
+    return rows.filter(row => (!category || row.Class === category) && row.Item.toLocaleLowerCase().includes(query));
+}
+
+function renderWorkflowResults() {
+    if (!workflowLoaded) return;
+    const rows = filterWorkflowRows(workflowRows, document.getElementById('workflowClass').value, document.getElementById('workflowSearch').value);
+    document.getElementById('workflowResults').innerHTML = rows.length ? rows.map(row => `<article class="card" style="overflow-wrap:anywhere;">
+        <div class="card-title">${escapeHtml(row.Item)}</div>
+        <div style="white-space:pre-wrap;">${WORKFLOW_FIELDS.slice(2, 11).map(field => row[field]).filter(Boolean).map(escapeHtml).join(' &gt; ')}</div>
+        ${row.suggest ? `<div style="white-space:pre-wrap;">${escapeHtml(row.suggest)}</div>` : ''}
+    </article>`).join('') : '<p>沒有符合的流程。</p>';
 }
 
 </script>
