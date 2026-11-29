@@ -195,6 +195,9 @@
         .page-nav button { flex-shrink: 0; white-space: nowrap; }
         #headerStats { flex: 0 0 70px; }
         #workflowRetry { margin-bottom: 12px; padding: 8px 12px; cursor: pointer; }
+        .big-event-order-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+        .big-event-order-toolbar input { flex: 1; min-width: 0; margin: 0; }
+        .big-event-order-toolbar button { flex-shrink: 0; white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -238,9 +241,13 @@
         </nav>
         <div id="bigEventDataStatus" class="big-event-note" role="status"></div>
         <div id="bigEventOrderPanel">
+            <div class="big-event-order-toolbar">
+                <button type="button" id="bigEventClearButton" onclick="clearBigEventOrders()">清空</button>
+                <input type="search" id="bigEventOrderSearch" placeholder="搜尋品名／條碼" aria-label="搜尋訂單項目" oninput="filterBigEventOrders()">
+                <button type="button" class="btn-primary" id="bigEventSaveButton" onclick="saveBigEventOrders()">更新訂單</button>
+            </div>
             <div class="header-stats" id="bigEventOrderStats"></div>
             <div id="bigEventOrderResult"></div>
-            <button type="button" class="btn-primary" id="bigEventSaveButton" onclick="saveBigEventOrders()" style="width:100%;">更新訂單</button>
             <div class="big-event-note">輸入訂購組數，右側顯示換算件數。更新後僅保存在此瀏覽器，不會修改共用資料。</div>
             <div id="bigEventOrderStatus" class="qa-add-status" role="status"></div>
         </div>
@@ -633,7 +640,7 @@ function renderBigEventOrder() {
         const savedOrder = normalizeTextField(item.Event_N);
         const initialCalc = savedOrder ? (parseFloat(savedOrder) || 0) * multiplier : 0;
         return `
-            <div class="card big-event-order-card">
+            <div class="card big-event-order-card" data-order-idx="${idx}">
                 <div class="big-event-order-info">
                     <div class="big-event-order-title">${escapeHtml(item.Name)}</div>
                     <div class="big-event-order-meta">折扣 ${escapeHtml(normalizeTextField(item.Event_P)) || '未建'} | 倍數 ${escapeHtml(normalizeTextField(item.Event_M)) || '未建'} | 已訂 ${escapeHtml(savedOrder) || '未建'}</div>
@@ -648,7 +655,7 @@ function renderBigEventOrder() {
     const addonHtml = addonItems.map(({ item, idx }) => {
         const checked = normalizeTextField(item.Event_N) === 'Y' ? 'checked' : '';
         return `
-            <label class="card big-event-order-card big-event-addon-card">
+            <label class="card big-event-order-card big-event-addon-card" data-order-idx="${idx}">
                 <div class="big-event-order-info">
                     <div class="big-event-order-title">${escapeHtml(item.Name)}</div>
                     <div class="big-event-order-meta">加購 | 單組 ${escapeHtml(normalizeTextField(item.Event_M)) || '未建'} 件 | $${escapeHtml(normalizeTextField(item.Event_P) || normalizePrice(item.Price))}</div>
@@ -659,8 +666,10 @@ function renderBigEventOrder() {
     }).join('');
     result.innerHTML = `
         ${requiredHtml || '<div class="card">目前沒有一般大檔訂單項目。</div>'}
-        ${addonHtml ? '<div class="header-stats">可用加購品</div>' + addonHtml : ''}
+        ${addonHtml ? '<div class="header-stats" id="bigEventAddonHeading">可用加購品</div>' + addonHtml : ''}
+        <div id="bigEventOrderEmpty" hidden>沒有符合的訂單項目。</div>
     `;
+    filterBigEventOrders();
 }
 
 function updateBigEventOrderCalc(dbIdx) {
@@ -912,6 +921,7 @@ function updateBigEventDataStatus() {
     const missing = ['Event_S', 'Event_P', 'Event_M'].filter(key => !csvFields.includes(key.toLowerCase()));
     const unavailable = loadState !== 'ready' || missing.length > 0;
     document.getElementById('bigEventSaveButton').disabled = unavailable;
+    document.getElementById('bigEventClearButton').disabled = unavailable;
     document.getElementById('bigEventCalculateButton').disabled = unavailable || !!bigEventWorker;
     status.textContent = loadState === 'loading' ? '資料載入中…' : loadState === 'error' ? 'CSV 載入失敗，請重新整理後再試。' :
         missing.length ? `資料尚未包含大檔活動欄位：${missing.join('、')}。請將包含 Price、Event_S、Event_P、Event_M、Event_N 的 CSV 更新至 new.csv 後重新整理。` :
@@ -935,12 +945,32 @@ function markBigEventDirty() {
     document.getElementById('bigEventOrderStatus').textContent = '訂單已修改，請按「更新訂單」後再精算。';
     document.getElementById('bigEventSettlementResult').replaceChildren();
 }
+function filterBigEventOrders() {
+    const keyword = document.getElementById('bigEventOrderSearch').value.trim().toLocaleLowerCase();
+    let required = 0, addons = 0;
+    document.querySelectorAll('#bigEventOrderResult [data-order-idx]').forEach(card => {
+        const item = db[Number(card.dataset.orderIdx)];
+        const matches = !keyword || item.Name.toLocaleLowerCase().includes(keyword) || item.ID.toLocaleLowerCase().includes(keyword);
+        card.hidden = !matches;
+        if (matches) { if (isBigEventAddon(item)) addons++; else required++; }
+    });
+    const heading = document.getElementById('bigEventAddonHeading');
+    if (heading) heading.hidden = addons === 0;
+    document.getElementById('bigEventOrderStats').textContent = `顯示訂單：${required} 筆 | 加購品：${addons} 筆`;
+    const empty = document.getElementById('bigEventOrderEmpty');
+    if (empty) empty.hidden = !keyword || required + addons > 0;
+}
+function clearBigEventOrders() {
+    if (bigEventWorker) stopBigEventCalculation();
+    document.querySelectorAll('.big-event-order-input').forEach(input => { input.value = ''; });
+    saveBigEventOrders();
+}
 function saveBigEventOrders() {
     const updates = [];
     const inputs = document.querySelectorAll('.big-event-order-input');
     for (const input of inputs) {
         if (input.validity.badInput || (input.value !== '' && (!Number.isSafeInteger(Number(input.value)) || Number(input.value) < 0 || Number(input.value) > 10000))) {
-            document.getElementById('bigEventOrderStatus').textContent = '訂購組數須為 0～10000 的整數。'; input.focus(); return;
+            document.getElementById('bigEventOrderStatus').textContent = '訂購組數須為 0～10000 的整數。'; document.getElementById('bigEventOrderSearch').value = ''; filterBigEventOrders(); input.focus(); return;
         }
         updates.push([db[Number(input.dataset.idx)], input.value === '' ? '' : String(Number(input.value))]);
     }
