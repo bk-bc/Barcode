@@ -185,9 +185,6 @@
         #bigEvent button.active, #bigEvent .btn-primary { background: #007bff; color: white; border-color: #007bff; }
         #bigEvent button:disabled { opacity: .6; cursor: wait; }
         .big-event-modes { display: flex; gap: 8px; margin-bottom: 12px; }
-        .big-event-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        .big-event-fields label { min-width: 0; font-size: 14px; }
-        .big-event-fields input { margin-top: 6px; }
         .big-event-note, .qa-add-status { font-size: 14px; line-height: 1.6; margin: 10px 0; white-space: pre-line; }
         .big-event-settlement-line { flex-wrap: wrap; }
         .big-event-settlement-line span:last-child { white-space: normal; flex-shrink: 1; }
@@ -235,13 +232,13 @@
             <div id="bigEventOrderStatus" class="qa-add-status" role="status"></div>
         </div>
         <div id="bigEventSettlementPanel" hidden>
-            <div class="big-event-fields">
-                <label>滿額門檻（元）<input type="number" id="bigEventThresholdInput" min="1" step="1" value="1000"></label>
-                <label>折扣金額（元）<input type="number" id="bigEventDiscountAmountInput" min="0" step="1" value="0"></label>
-            </div>
+            <select id="bigEventOfferSelect" aria-label="滿額折扣優惠" onchange="clearBigEventSettlement()">
+                <option value="999">999折100</option>
+                <option value="2997">2997折300</option>
+                <option value="5994">5994折600</option>
+            </select>
             <button type="button" class="btn-primary" id="bigEventCalculateButton" onclick="calculateBigEventSettlement()" style="width:100%;">開始精算</button>
             <button type="button" id="bigEventStopButton" hidden onclick="stopBigEventCalculation()" style="width:100%;">停止精算</button>
-            <div class="big-event-note">沿用原始 APP 拆單規則：滿額至滿額＋10 元為優先範圍，每 8 筆額外拆 1 筆；勾選的加購品可補足金額。結果為拆單參考，未保證全體訂單的最低付款金額。</div>
             <div id="bigEventSettlementSummary" class="qa-add-status" role="status"></div>
             <div id="bigEventSettlementResult"></div>
         </div>
@@ -851,16 +848,14 @@ function mergeBigEventAddonLines(addonList) {
 function renderBigEventSettlementOrder(order, threshold, discountAmount) {
     const hasDiscount = order.gift && order.total >= threshold;
     const checkoutTotal = hasDiscount ? Math.max(0, order.total - discountAmount) : order.total;
-    const discountRatio = order.total > 0 ? checkoutTotal / order.total : 1;
-    const ratioText = `${formatBigEventMoney(discountRatio * 100)}%`;
     return `
         <div class="card">
             <div class="card-title">${order.title} ${hasDiscount ? '｜有折扣' : ''}</div>
-            <div class="card-sub">總額 $${formatBigEventMoney(order.total)} ｜結帳 $${formatBigEventMoney(checkoutTotal)} ｜折扣比 ${ratioText}</div>
+            <div class="card-sub">總額 $${formatBigEventMoney(order.total)} ｜結帳 $${formatBigEventMoney(checkoutTotal)}</div>
             ${order.lines.map(line => `
                 <div class="big-event-settlement-line">
                     <span>${escapeHtml(line.name)}${line.addon ? '（加購）' : ''}</span>
-                    <span>${formatBigEventMoney(line.qty)} 件 / $${formatBigEventMoney(line.amount)} ｜單品 $${formatBigEventMoney(getBigEventFinalUnitPrice(line, discountRatio))}</span>
+                    <span>${formatBigEventMoney(line.qty)} 件 / $${formatBigEventMoney(line.amount)}</span>
                 </div>
             `).join('')}
         </div>
@@ -954,13 +949,16 @@ function finishBigEventWorker() {
     clearTimeout(bigEventWorkerTimer);
     bigEventWorker = null; bigEventWorkerURL = null;
     document.getElementById('bigEventStopButton').hidden = true;
-    document.getElementById('bigEventThresholdInput').disabled = false;
-    document.getElementById('bigEventDiscountAmountInput').disabled = false;
+    document.getElementById('bigEventOfferSelect').disabled = false;
     updateBigEventDataStatus();
 }
 function stopBigEventCalculation() {
     finishBigEventWorker();
     document.getElementById('bigEventSettlementSummary').textContent = '已停止精算，可調整條件後重新計算。';
+}
+function clearBigEventSettlement() {
+    document.getElementById('bigEventSettlementSummary').textContent = '';
+    document.getElementById('bigEventSettlementResult').replaceChildren();
 }
 function calculateBigEventSettlement() {
     const summary = document.getElementById('bigEventSettlementSummary');
@@ -968,10 +966,9 @@ function calculateBigEventSettlement() {
     result.replaceChildren();
     if (bigEventWorker) return;
     if (bigEventDirty) { summary.textContent = '訂單尚未更新，請先回到「訂單」按「更新訂單」。'; return; }
-    const threshold = Number(document.getElementById('bigEventThresholdInput').value);
-    const discountAmount = Number(document.getElementById('bigEventDiscountAmountInput').value);
-    if (!Number.isSafeInteger(threshold) || threshold <= 0 || threshold > 100000) { summary.textContent = '滿額門檻須為 1～100000 的整數。'; return; }
-    if (!Number.isSafeInteger(discountAmount) || discountAmount < 0 || discountAmount >= threshold) { summary.textContent = '折扣金額須為非負整數，且小於滿額門檻。'; return; }
+    const offer = { '999': [999, 100], '2997': [2997, 300], '5994': [5994, 600] }[document.getElementById('bigEventOfferSelect').value];
+    if (!offer) { summary.textContent = '請選擇有效優惠。'; return; }
+    const [threshold, discountAmount] = offer;
     for (const { item } of getBigEventItems()) {
         const selected = isBigEventAddon(item) ? item.Event_N === 'Y' : normalizeTextField(item.Event_N) !== '' && item.Event_N !== '0';
         if (!selected) continue;
@@ -1003,8 +1000,7 @@ function calculateBigEventSettlement() {
         bigEventWorker.onerror = event => { event.preventDefault(); finishBigEventWorker(); summary.textContent = '精算失敗，請減少品項或調整條件後再試。'; };
         bigEventWorkerTimer = setTimeout(() => { finishBigEventWorker(); summary.textContent = '精算超過 15 秒已停止，請減少品項或調整條件後再試。'; }, 15000);
         document.getElementById('bigEventStopButton').hidden = false;
-        document.getElementById('bigEventThresholdInput').disabled = true;
-        document.getElementById('bigEventDiscountAmountInput').disabled = true;
+        document.getElementById('bigEventOfferSelect').disabled = true;
         updateBigEventDataStatus();
         bigEventWorker.postMessage({rows, addons, threshold, discountAmount});
     } catch { finishBigEventWorker(); summary.textContent = '瀏覽器無法啟動背景精算，請使用支援 Web Worker 的瀏覽器開啟網站。'; }
